@@ -1,0 +1,71 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  qa:
+    name: postgres 16 · alembic · ruff · mypy · pytest
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: qa_2860
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d qa_2860"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:5432/qa_2860
+      CRM_AS_OF: "2025-06-15"
+      PYTHONUNBUFFERED: "1"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e '.[dev]'
+
+      - name: server version
+        run: |
+          python - <<'PY'
+          import os
+          import psycopg
+
+          dsn = os.environ["DATABASE_URL"].replace("postgresql+psycopg", "postgresql")
+          with psycopg.connect(dsn) as conn:
+              print(conn.execute("select version()").fetchone()[0])
+          PY
+
+      - name: alembic upgrade head
+        run: python -m alembic upgrade head
+
+      - name: alembic check (models and migration agree)
+        run: python -m alembic check
+
+      - name: ruff
+        run: python -m ruff check app tests migrations
+
+      - name: mypy
+        run: python -m mypy app tests
+
+      - name: pytest
+        run: python -m pytest -v

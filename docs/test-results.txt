@@ -1,0 +1,120 @@
+# poc-2860 QA gate — PostgreSQL 16.4 + Alembic + ruff + mypy + pytest
+# recorded: 2026-12-13T14:23:40Z UTC on Linux 6.12.118-guest-1.2 x86_64
+
+## 1. clean virtualenv (created in this session; no preinstalled project dependency)
+$ python3 -m venv .qa-venv2860c && . .qa-venv2860c/bin/activate && python -m pip install -e '.[dev]'
+Python 3.12.16
+pip 26.3.1 from /workspace/bounty-work/.qa-venv2860c/lib/python3.12/site-packages/pip (python 3.12)
+installed from PyPI into the empty venv: fastapi 0.165.0 | SQLAlchemy 2.1.9 | psycopg 3.3.9 | alembic 1.20.1 | pytest 9.2.0
+
+## 2. dedicated PostgreSQL 16.4 cluster (bounty-work/.pgc2860, 127.0.0.1:55804)
+postgres: PostgreSQL 16.4 on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 7.5.0-3ubuntu1~18.04) 7.5.0, 64-bit
+port: 55804
+
+## 3. empty schema, then the Alembic migration from scratch
+schema public reset: empty
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 8ba29f55910f, membership fragment merge schema
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+8ba29f55910f (head)
+
+## 4. models vs migration drift
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.schemas
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.tables
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.types
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.constraints
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.defaults
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.comments
+No new upgrade operations detected.
+
+## 5. lint and types
+All checks passed!
+Success: no issues found in 15 source files
+
+## 6. the exclusion constraint as PostgreSQL 16.4 stores it
+excl_crm_membership_effective_period | EXCLUDE USING gist (company_id WITH =, tier WITH =, daterange(start_date, end_date, '[]'::text) WITH &&) WHERE (((deleted_at IS NULL) AND ((status)::text <> 'terminated'::text)))
+btree_gist: 1.7
+tables: ['alembic_version', 'crm_company', 'crm_contract', 'crm_membership']
+
+## 7. pytest, one line per case
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /workspace/bounty-work/.qa-venv2860c/bin/python
+cachedir: .pytest_cache
+rootdir: /workspace/bounty-work/poc-2860
+configfile: pyproject.toml
+testpaths: tests
+plugins: cov-7.1.0, anyio-4.16.0
+collecting ... collected 59 items
+tests/test_adversarial.py::test_two_companies_is_422_because_the_ticket_says_so PASSED [  1%]
+tests/test_adversarial.py::test_twelve_duplicates_is_allowed_and_thirteen_is_not PASSED [  3%]
+tests/test_adversarial.py::test_zero_duplicates_is_refused PASSED        [  5%]
+tests/test_adversarial.py::test_the_master_can_sit_in_the_middle_of_the_span PASSED [  6%]
+tests/test_adversarial.py::test_a_master_that_renews_an_absorbed_row_never_points_at_itself PASSED [  8%]
+tests/test_adversarial.py::test_a_renewal_that_was_already_soft_deleted_is_not_repointed PASSED [ 10%]
+tests/test_adversarial.py::test_an_empty_contract_between_two_contracts_does_not_bridge_them PASSED [ 11%]
+tests/test_adversarial.py::test_a_master_with_no_contract_can_join_a_contracted_row PASSED [ 13%]
+tests/test_adversarial.py::test_a_different_tier_cover_is_an_upgrade_not_a_shadowed_duplicate PASSED [ 15%]
+tests/test_adversarial.py::test_an_exactly_equal_effective_row_shadows_the_terminated_one PASSED [ 16%]
+tests/test_adversarial.py::test_shadowed_residue_is_never_a_fragment PASSED [ 18%]
+tests/test_adversarial.py::test_the_status_boundaries_are_inclusive PASSED [ 20%]
+tests/test_adversarial.py::test_a_fully_past_merge_becomes_expired PASSED [ 22%]
+tests/test_adversarial.py::test_a_refused_merge_leaves_every_row_untouched PASSED [ 23%]
+tests/test_adversarial.py::test_the_same_duplicate_cannot_be_merged_twice PASSED [ 25%]
+tests/test_adversarial.py::test_a_soft_deleted_master_is_a_404 PASSED    [ 27%]
+tests/test_adversarial.py::test_merging_one_tier_leaves_the_other_tier_alone PASSED [ 28%]
+tests/test_adversarial.py::test_the_change_log_shows_the_soft_delete_and_the_new_home PASSED [ 30%]
+tests/test_adversarial.py::test_a_malformed_body_uses_the_error_envelope[payload0] PASSED [ 32%]
+tests/test_adversarial.py::test_a_malformed_body_uses_the_error_envelope[payload1] PASSED [ 33%]
+tests/test_adversarial.py::test_a_malformed_body_uses_the_error_envelope[payload2] PASSED [ 35%]
+tests/test_adversarial.py::test_a_malformed_body_uses_the_error_envelope[payload3] PASSED [ 37%]
+tests/test_adversarial.py::test_a_caller_without_the_merge_permission_is_refused PASSED [ 38%]
+tests/test_adversarial.py::test_an_unauthenticated_caller_gets_401_not_422 PASSED [ 40%]
+tests/test_adversarial.py::test_detection_after_the_widest_merge_reports_only_the_untouched_tail PASSED [ 42%]
+tests/test_duplicates.py::test_contiguous_monthly_records_form_one_fragment PASSED [ 44%]
+tests/test_duplicates.py::test_a_one_day_gap_breaks_the_fragment PASSED  [ 45%]
+tests/test_duplicates.py::test_different_contracts_are_not_a_fragment PASSED [ 47%]
+tests/test_duplicates.py::test_one_empty_contract_still_joins PASSED     [ 49%]
+tests/test_duplicates.py::test_different_tiers_are_never_one_fragment PASSED [ 50%]
+tests/test_duplicates.py::test_terminated_memberships_are_not_fragments PASSED [ 52%]
+tests/test_duplicates.py::test_an_expired_fragment_is_still_worth_merging PASSED [ 54%]
+tests/test_duplicates.py::test_shadowed_reports_a_terminated_record_covered_by_an_effective_one PASSED [ 55%]
+tests/test_duplicates.py::test_shadowed_ignores_a_partial_overlap PASSED [ 57%]
+tests/test_duplicates.py::test_duplicates_are_tenant_scoped PASSED       [ 59%]
+tests/test_duplicates.py::test_duplicates_ignore_soft_deleted_records PASSED [ 61%]
+tests/test_duplicates.py::test_no_rows_at_all_is_an_empty_answer PASSED  [ 62%]
+tests/test_merge.py::test_twelve_monthly_rows_merge_into_one PASSED      [ 64%]
+tests/test_merge.py::test_a_one_day_gap_is_refused_with_CRM_MERGE_NOT_CONTIGUOUS PASSED [ 66%]
+tests/test_merge.py::test_a_renewal_pointing_at_an_absorbed_row_now_points_at_the_master PASSED [ 67%]
+tests/test_merge.py::test_the_master_keeps_its_seat_count_and_fee PASSED [ 69%]
+tests/test_merge.py::test_overlaps_cannot_exist_on_the_effective_set PASSED [ 71%]
+tests/test_merge.py::test_same_tier_is_required PASSED                   [ 72%]
+tests/test_merge.py::test_same_company_is_required PASSED                [ 74%]
+tests/test_merge.py::test_a_terminated_record_is_refused PASSED          [ 76%]
+tests/test_merge.py::test_two_different_contracts_are_refused PASSED     [ 77%]
+tests/test_merge.py::test_merge_needs_confirm PASSED                     [ 79%]
+tests/test_merge.py::test_merge_needs_its_permission PASSED              [ 81%]
+tests/test_merge.py::test_at_most_twelve_duplicates PASSED               [ 83%]
+tests/test_merge.py::test_repeated_or_master_duplicate_ids_are_refused PASSED [ 84%]
+tests/test_merge.py::test_duplicates_are_soft_deleted_with_merged_into_id PASSED [ 86%]
+tests/test_merge.py::test_the_merged_status_follows_the_reference_day PASSED [ 88%]
+tests/test_merge.py::test_one_change_row_per_record_sharing_the_operation_id PASSED [ 89%]
+tests/test_merge.py::test_merge_cannot_reach_another_organisation PASSED [ 91%]
+tests/test_merge.py::test_unknown_master_is_404 PASSED                   [ 93%]
+tests/test_merge.py::test_the_exclusion_constraint_blocks_a_double_declared_day PASSED [ 94%]
+tests/test_merge.py::test_the_exclusion_constraint_ignores_terminated_rows PASSED [ 96%]
+tests/test_merge.py::test_the_merged_company_still_shows_no_fragment PASSED [ 98%]
+tests/test_migration.py::test_migration_round_trip PASSED                [100%]
+=============================== warnings summary ===============================
+../.qa-venv2860c/lib/python3.12/site-packages/fastapi/telemetry/_api.py:10
+  /workspace/bounty-work/.qa-venv2860c/lib/python3.12/site-packages/fastapi/telemetry/_api.py:10: DeprecationWarning: The opentelemetry._logs module is deprecated since version 1.46.0 and will be removed in a future release. Use opentelemetry.logs instead.
+    from opentelemetry._logs import Logger, LoggerProvider, SeverityNumber
+../.qa-venv2860c/lib/python3.12/site-packages/fastapi/testclient.py:1
+  /workspace/bounty-work/.qa-venv2860c/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+================== 59 passed, 2 warnings in 66.24s (0:01:06) ===================
+postgres: stopped

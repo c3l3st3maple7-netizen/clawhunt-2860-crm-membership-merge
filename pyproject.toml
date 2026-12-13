@@ -1,0 +1,51 @@
+[project]
+name = "poc-2860"
+version = "1.0.0"
+description = "membership fragment detection and contiguous merge"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi==0.165.0",
+    "SQLAlchemy==2.1.9",
+    "psycopg[binary]==3.3.9",
+    "httpx==0.28.1",
+    "alembic==1.20.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==9.2.0",
+    "pytest-cov==7.1.0",
+    "ruff==0.17.6",
+    "mypy==2.4.1",
+    "freezegun==1.5.5",
+]
+
+[build-system]
+# Without an explicit package list setuptools cannot guess between app/,
+# migrations/, tests/ and scripts/, and `pip install -e .` fails on a clean
+# machine. Pinning the list keeps the README's install command honest.
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["app", "app.services", "tests"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+exclude = ["docs", "tools", ".pgdata", ".venv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "C4"]
+ignore = ["E501", "B008"]
+
+[tool.mypy]
+python_version = "3.12"
+warn_unused_ignores = true
+check_untyped_defs = true
+no_implicit_optional = true
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q -p no:warnings"
